@@ -3,6 +3,7 @@
 #include "Time.H"
 #include "dictionary.H"
 #include "error.H"
+#include "OSspecific.H"
 #include "fast_matrix_market/fast_matrix_market.hpp"
 #include "matrixExporter.H"
 
@@ -30,27 +31,23 @@ Foam::matrixExporter::matrixExporter(
 
 void Foam::matrixExporter::readControls() {
   lduMatrix::solver::readControls();
-  destDir_ =
-      controlDict_.getOrDefault<fileName>("directory", "./matrixExport/");
-  comment_ =
-      controlDict_.getOrDefault<string>("comment", "No description provided");
+  destDir_ = controlDict_.lookupOrDefault("directory", fileName("./matrixExport/"));
+  comment_ = controlDict_.lookupOrDefault("comment", string("No description provided"));
 
-  if (dictionary *solverConfig = controlDict_.findDict("solverConfig")) {
-    actualSolver_ =
-        lduMatrix::solver::New(fieldName_, matrix_, interfaceBouCoeffs_,
-                               interfaceIntCoeffs_, interfaces_, *solverConfig);
-    Info << "Export-Solver uses actual solver " << actualSolver_->type()
-         << endl;
+  if (controlDict_.isDict("solverConfig")) {
+    const dictionary &solverConfig = controlDict_.subDict("solverConfig");
+    actualSolver_ = lduMatrix::solver::New(fieldName_, matrix_, interfaceBouCoeffs_,
+                                           interfaceIntCoeffs_, interfaces_, solverConfig);
+    Info << "Export-Solver uses actual solver " << actualSolver_->type() << endl;
   }
 
   // Exit after export by default if no actual solver is provided
-  exitAfterExport_ = controlDict_.getOrDefault<bool>("exitAfterExport",
-                                                     actualSolver_ == nullptr);
+  exitAfterExport_ = controlDict_.lookupOrDefault("exitAfterExport", !actualSolver_.valid());
 }
 
 Foam::fileName Foam::matrixExporter::getPathTo(word type) const {
   const Time &time = matrix_.mesh().thisDb().time();
-  word timeName = time.timeName();
+  word timeName = time.name();
 
   fileName currentDir = destDir_ / timeName;
 
@@ -186,7 +183,7 @@ Foam::solverPerformance Foam::matrixExporter::solve(
   Info << "Export-solver finished for field " << fieldName_ << endl;
 
   // If actualSolver is available, use the configured solver to solve the matrix
-  if (actualSolver_) {
+  if (actualSolver_.valid()) {
     Info << "Solving matrix for field " << fieldName_ << " using solver "
          << actualSolver_->type() << endl;
 
@@ -194,7 +191,7 @@ Foam::solverPerformance Foam::matrixExporter::solve(
     solverPerf = actualSolver_->solve(psi_s, source, cmpt);
 
     // Export the solution field
-    exportField(psi_s, "psi_solution.mtx");
+    exportField(psi_s, "psi_solution");
   }
 
   if (exitAfterExport_) {

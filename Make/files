@@ -1,3 +1,4 @@
-src/matrixExporter.C libs/fast_matrix_market/dependencies/dragonbox/source/dragonbox_to_chars.cpp
+SOURCE += src/matrixExporter.C
+SOURCE += src/dragonbox_wrapper.C
 
 LIB = $(FOAM_USER_LIBBIN)/libMatrixExporter
